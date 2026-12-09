@@ -49,6 +49,9 @@ on:
       - "LICENSE"
       - "run"
   repository_dispatch:
+  # ~weekly prod redeploy; with vars.TRIM_BLOCKLISTS set, this rebuilds the trimmed blocklists
+  schedule:
+    - cron: '53 7 3,10,18,26 * *'
 
 env:
   GIT_REF: ${{ github.event.inputs.commit || github.ref }}
@@ -116,7 +119,14 @@ jobs:
           wranglerVersion: ${{ env.WRANGLER_VER }}
           accountId: ${{ secrets.CF_ACCOUNT_ID }}
           command: deploy --name "${{ vars.CF_WORKER_NAME || github.event.repository.name }}" --env ${{ env.WORKERS_ENV }}
+          # vars.TRIM_BLOCKLISTS: csv of blocklist ids to keep, ex: "170" (OISD big).
+          # runs after the action's own `npm i wrangler@..`, which must not re-run pre.sh over the trimmed config;
+          # top-level [assets] is inherited by every wrangler env
+          preCommands: |
+            [ -z "$TRIM_BLOCKLISTS" ] || node --expose-gc ./src/build/trim.js
+            [ -z "$TRIM_BLOCKLISTS" ] || printf '\n[assets]\ndirectory = "./blocklist-assets"\nbinding = "BLOCKLIST_ASSETS"\nrun_worker_first = true\n' >> wrangler.toml
         env:
+          TRIM_BLOCKLISTS: ${{ vars.TRIM_BLOCKLISTS }}
           # setting CLOUDFLARE_ACCOUNT_ID no longer works
           GIT_COMMIT_ID: ${{ env.COMMIT_SHA }}
 

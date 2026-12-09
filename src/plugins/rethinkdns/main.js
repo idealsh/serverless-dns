@@ -212,7 +212,9 @@ export class BlocklistWrapper {
 
     this.log.d(rxid, url, tdNodecount, tdParts);
     const buf0 = fileFetch(url + "rd.txt", "buffer");
-    const buf1 = maxrangefetches > 0 ? rangeTd(url) : makeTd(url, tdParts);
+    // assets aren't range-fetched (and a trimmed td is small anyway)
+    const ranged = maxrangefetches > 0 && envutil.blocklistAssets() == null;
+    const buf1 = ranged ? rangeTd(url) : makeTd(url, tdParts);
 
     const downloads = await Promise.all([buf0, buf1]);
 
@@ -297,13 +299,32 @@ export class BlocklistWrapper {
   }
 }
 
+// trimmed blocklists (src/build/trim.js) ship as static assets at the same
+// url path; returns null on a miss (ex: auto-renew urls) to use the network
+async function assetFetch(url, typ, h) {
+  const assets = envutil.blocklistAssets();
+  if (assets == null) return null;
+  try {
+    const res = await assets.fetch(url, { headers: h });
+    if (!res.ok) return null;
+    log.i("from assets", url, typ);
+    return typ === "buffer" ? await res.arrayBuffer() : await res.json();
+  } catch (ex) {
+    log.w("assets fetch failed", url, ex);
+    return null;
+  }
+}
+
 async function fileFetch(url, typ, h = {}) {
   if (typ !== "buffer" && typ !== "json") {
     log.i("fetch fail", typ, url);
     throw new Error("Unknown conversion type at fileFetch");
   }
 
-  let res = { ok: false };
+  let res = await assetFetch(url, typ, h);
+  if (res != null) return res;
+
+  res = { ok: false };
   try {
     log.i("downloading", url, typ, h);
     // Note: cacheEverything is needed as Cloudflare does not

@@ -110,7 +110,19 @@ export function downloadTimeout(missing = 0) {
 
 export function bgDownloadBlocklistWrapper() {
   if (!envManager) return false;
-  return onCloudflare();
+  // a bundled (trimmed) blocklist loads in ms; wait for it rather than
+  // answering cold requests unfiltered via MAX_DNS_RESOLVER_URL
+  return onCloudflare() && blocklistAssets() == null;
+}
+
+/**
+ * Workers static-assets binding holding trimmed blocklists, see src/build/trim.js
+ * @returns {{fetch: function(string, Object): Promise<Response>}?}
+ */
+export function blocklistAssets() {
+  if (!envManager || !onCloudflare()) return null;
+  // match the binding name as in .github/workflows/cf.yml
+  return envManager.get("BLOCKLIST_ASSETS") || null;
 }
 
 export function blocklistUrl() {

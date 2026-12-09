@@ -25,3 +25,5 @@ src/basicconfig.json
 .eslintcache
 bin/main.wasm
 pkg/serverless-dns.tar.gz
+blocklist-assets/
+.wrangler/
